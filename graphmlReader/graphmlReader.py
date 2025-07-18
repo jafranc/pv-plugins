@@ -18,7 +18,7 @@ class Net:
 
     def readConns(self):
         for u, v, data in self.net.edges(data=True):
-            yield (int(u[1:]), int(v[1:]))
+            yield (int(u[1:]), int(v[1:]), data)
 
     def readCoords(self):
         for p, data in self.net.nodes(data=True):
@@ -60,8 +60,9 @@ class SpatialGraphReader(VTKPythonAlgorithmBase):
 
         self._build_lines(n.readConns(), outInfo)
         self._build_nodes(n.readCoords(), outInfo)
-        self._fill_nodes_data(n.readCoords(), 'pore-radius', outInfo)
-        self._fill_lines_data(n.readConns())
+
+        self._fill_all_nodes_data(n.readCoords(), outInfo)
+        self._fill_all_lines_data(n.readConns(),outInfo)
 
     @smproperty.stringvector(name="FileName")
     @smdomain.filelist()
@@ -100,15 +101,27 @@ class SpatialGraphReader(VTKPythonAlgorithmBase):
             ids.InsertNextId(elt[1])
             outInfo.InsertNextCell(VTK_LINE, 2, (elt[0], elt[1]))
 
-    def _fill_lines_data(self, g):
-        pass
-        # from vtkmodules.vtkCommonCore import vtkFloatArray
-        # value = vtkFloatArray()
-        # value.SetName('test')
-        # for u,v,datra in g:
-        #     # if name in pt[1].keys():
-        #     value.InsertValue(pt[0], float(pt[1][name]))
-        # outInfo.GetPointData().AddArray(value)
+    def _fill_all_lines_data(self, g, outInfo):
+        from vtkmodules.vtkCommonCore import vtkFloatArray
+        vec = dict()
+        c = 0
+        for _,_,elt in g:
+            if c == 0:
+                for k,v in elt.items():
+                    if not isinstance(elt[k],str):
+                        vec[k] = vtkFloatArray()
+                        vec[k].SetName(k)
+                        #hopefully we browse in the same order cells were created :/
+                        vec[k].InsertNextValue(float(elt[k]))
+                        c+=1
+            else:
+            # if name in pt[1].keys():
+                for k,v in elt.items():
+                    if not isinstance(elt[k],str):
+                        vec[k].InsertNextValue(float(elt[k]))
+
+        for k,_ in vec.items():
+            outInfo.GetCellData().AddArray(vec[k])
 
 
     def _fill_nodes_data(self, n, name, outInfo):
@@ -121,3 +134,23 @@ class SpatialGraphReader(VTKPythonAlgorithmBase):
             print(float(pt[1][name]))
             value.InsertValue(pt[0], float(pt[1][name]))
         outInfo.GetPointData().AddArray(value)
+
+    def _fill_all_nodes_data(self, n, outInfo):
+        # pass
+        from vtkmodules.vtkCommonCore import vtkFloatArray
+        vec = dict()
+        c = 0
+        for pt in n:
+            if c == 0:
+                for k,v in pt[1].items():
+                    vec[k] = vtkFloatArray()
+                    vec[k].SetName(k)
+                    vec[k].InsertValue(pt[0],float(pt[1][k]))
+                    c+=1
+            else:
+            # if name in pt[1].keys():
+                for k,v in pt[1].items():
+                    vec[k].InsertValue(pt[0],float(pt[1][k]))
+
+        for k,_ in vec.items():
+            outInfo.GetPointData().AddArray(vec[k])
