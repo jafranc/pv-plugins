@@ -1,7 +1,6 @@
 from paraview.util.vtkAlgorithm import *
 from networkx import *
 
-
 class Net:
 
     def __init__(self, fname: str):
@@ -25,17 +24,17 @@ class Net:
             yield (int(p[1:]), data)
 
 
-# def createModifiedCallback(anobject):
-#     import weakref
-#     weakref_obj = weakref.ref(anobject)
-#     anobject = None
-#
-#     def _markmodified(*args, **kwars):
-#         o = weakref_obj()
-#         if o is not None:
-#             o.Modified()
-#
-#     return _markmodified
+def createModifiedCallback(anobject):
+    import weakref
+    weakref_obj = weakref.ref(anobject)
+    anobject = None
+
+    def _markmodified(*args, **kwars):
+        o = weakref_obj()
+        if o is not None:
+            o.Modified()
+
+    return _markmodified
 
 
 @smproxy.reader(name="PythonGraphmlReader", label="Spatial graph reader(graphml)",
@@ -49,7 +48,10 @@ class SpatialGraphReader(VTKPythonAlgorithmBase):
         super().__init__(nInputPorts=0, nOutputPorts=1, outputType='vtkUnstructuredGrid')
         self._filename = None
         from vtkmodules.vtkCommonDataModel import vtkUnstructuredGrid
+        from vtkmodules.vtkCommonCore import vtkDataArraySelection
         self._mesh = vtkUnstructuredGrid()
+        self._arrayselection = vtkDataArraySelection()
+        self._arrayselection.AddObserver("ModifiedEvent", createModifiedCallback(self))
 
     def _get_raw_data(self, outInfo):
         if self._filename is None:
@@ -100,6 +102,8 @@ class SpatialGraphReader(VTKPythonAlgorithmBase):
             ids.InsertNextId(elt[0])
             ids.InsertNextId(elt[1])
             outInfo.InsertNextCell(VTK_LINE, 2, (elt[0], elt[1]))
+            for k in elt[2].keys():
+                self.array_selection.AddArray(k)
 
     def _fill_all_lines_data(self, g, outInfo):
         from vtkmodules.vtkCommonCore import vtkFloatArray
@@ -108,7 +112,7 @@ class SpatialGraphReader(VTKPythonAlgorithmBase):
         for _,_,elt in g:
             if c == 0:
                 for k,v in elt.items():
-                    if not isinstance(elt[k],str):
+                    if (not isinstance(elt[k],str)) and self.array_selection.ArrayIsEnabled(k):
                         vec[k] = vtkFloatArray()
                         vec[k].SetName(k)
                         #hopefully we browse in the same order cells were created :/
@@ -117,7 +121,7 @@ class SpatialGraphReader(VTKPythonAlgorithmBase):
             else:
             # if name in pt[1].keys():
                 for k,v in elt.items():
-                    if not isinstance(elt[k],str):
+                    if (not isinstance(elt[k],str)) and self.array_selection.ArrayIsEnabled(k):
                         vec[k].InsertNextValue(float(elt[k]))
 
         for k,_ in vec.items():
@@ -154,3 +158,11 @@ class SpatialGraphReader(VTKPythonAlgorithmBase):
 
         for k,_ in vec.items():
             outInfo.GetPointData().AddArray(vec[k])
+
+    @property
+    def array_selection(self):
+        return self._arrayselection
+
+    @smproperty.dataarrayselection(name="Arrays")
+    def GetDataArraySelection(self):
+        return self.array_selection
